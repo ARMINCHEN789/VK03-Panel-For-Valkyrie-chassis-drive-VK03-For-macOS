@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>VK03Panel.Core</RootNamespace>
+    <AssemblyName>VK03Panel.Core</AssemblyName>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Management" Version="9.0.0" />
+    <EmbeddedResource Include="../../assets/themes/*.png" LogicalName="VK03Panel.Core.ThemeArt.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+
+</Project>
