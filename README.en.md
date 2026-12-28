@@ -1,6 +1,6 @@
 # VK03 Panel
 
-![VK03 case display, live screen (1.3.2, Audirvana Studio playing)](screenshots/live-audirvana.png)
+![VK03 case display, live screen (1.3.3, Audirvana Studio playing)](screenshots/live-audirvana.png)
 
 [Upstream repository](https://github.com/Archibald-Lewis/vk03-panel) · [Original releases](https://github.com/Archibald-Lewis/vk03-panel/releases) · [Gitee](https://gitee.com/archibald-lewis/vk03-panel-macos) · [Companion patch](https://github.com/Archibald-Lewis/stats-hackintosh-patches) · [中文](README.md)
 
@@ -22,6 +22,7 @@ Turn the USB touch display in the Valkyrie VK03 PC case into a macOS monitoring 
 | 1.3.0 | Redesigned light/dark UI and icon; touch hardware and power pages; a user-space metrics exporter that needs no patched Stats |
 | 1.3.1 | Direct Audirvana Studio integration (track / cover art / transport); redesigned media card |
 | 1.3.2 | CJK metadata fix after reboot; UPnP-based Audirvana software volume control; authorization recovery |
+| 1.3.3 | Two switchable themes (Tech Blue / Hand-drawn Starry Sky); no longer auto-launches Audirvana Studio |
 
 Full credit: [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) · [CHANGELOG.md](CHANGELOG.md). Upstream code is MIT-licensed and its copyright remains with the original author.
 
@@ -48,6 +49,17 @@ The Windows build has been tested on Ryzen 7 9700X + RTX 5070 / MCVKC03 hardware
 
 ![Windows dark appearance, synthetic demo data](windows/assets/demo-win11-dark.png)
 
+## Themes (since 1.3.3)
+
+Two built-in themes, both following the system light/dark appearance. The choice is saved locally and survives restarts; switching is desktop-only so accidental panel taps cannot change it.
+
+| Theme | Style | Dark | Light |
+|---|---|---|---|
+| **Tech Blue** `tech` (default) | Original deep-blue glass cards, blue highlights and live load sparklines | ![Tech Blue dark](screenshots/theme-tech-dark.png) | ![Tech Blue light](screenshots/theme-tech-light.png) |
+| **Hand-drawn Starry Sky** `sketch` | Van Gogh-inspired starry sky backdrop (separate dark/light 960×360 plates), paper tags, hand-drawn double outlines, handwritten font and golden star accents | ![Sketch dark](screenshots/theme-sketch-dark.png) | ![Sketch light](screenshots/theme-sketch-light.png) |
+
+Switch via the menu-bar display icon → "副屏主题" ("Panel Theme"), or the theme picker at the top of the settings window. See [docs/THEMES.md](docs/THEMES.md). All four previews use synthetic data only.
+
 ## macOS version
 
 [中文](README.md) · [Build](docs/BUILD.md) · [Metrics format](docs/METRICS.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
@@ -56,13 +68,13 @@ See CPU temperature and frequency, memory use, GPU load and Now Playing informat
 
 ## Prebuilt app
 
-This branch's 1.3.2 build: [Releases](https://github.com/ARMINCHEN789/VK03-Panel-For-Valkyrie-chassis-drive-VK03-For-macOS/releases). **Official upstream builds: [original Releases](https://github.com/Archibald-Lewis/vk03-panel/releases/latest)** · [Installation, signing and compatibility](docs/INSTALL.md)
+This branch's 1.3.3 build: [Releases](https://github.com/ARMINCHEN789/VK03-Panel-For-Valkyrie-chassis-drive-VK03-For-macOS/releases). **Official upstream builds: [original Releases](https://github.com/Archibald-Lewis/vk03-panel/releases/latest)** · [Installation, signing and compatibility](docs/INSTALL.md)
 
 x86_64, verified only on my own Intel i5-14600KF + RX 6900 XT (spoofed as W6900X) Hackintosh. Ad-hoc signed and not notarized; other configurations are unverified.
 
 ## Hardware and status
 
-The upstream project was tested on an AMD Ryzen 7 9700X (8 cores / 16 threads), GeForce RTX 5070, 32 GB RAM Hackintosh running macOS 26 Tahoe. **This branch (1.3.2) has only been verified on my own Intel i5-14600KF + 48 GB DDR5 + RX 6900 XT (spoofed as W6900X), macOS 26.7.3 machine**; other setups are untested. Display USB `345f:9132`, MS912C controller, `MCVKC03` panel, native `360 × 960` resolution, touch device `374a:a401`. The verified installation uses 90° landscape orientation. Other touch orientations and Apple Silicon are unverified.
+The upstream project was tested on an AMD Ryzen 7 9700X (8 cores / 16 threads), GeForce RTX 5070, 32 GB RAM Hackintosh running macOS 26 Tahoe. **This branch (1.3.3) has only been verified on my own Intel i5-14600KF + 48 GB DDR5 + RX 6900 XT (spoofed as W6900X), macOS 26.7.3 machine**; other setups are untested. Display USB `345f:9132`, MS912C controller, `MCVKC03` panel, native `360 × 960` resolution, touch device `374a:a401`. The verified installation uses 90° landscape orientation. Other touch orientations and Apple Silicon are unverified.
 
 This app sends a monitoring dashboard to the display. It does not create an extended macOS desktop. Similar-looking displays may have different controllers; the app checks the chip, EDID and panel model before initializing.
 

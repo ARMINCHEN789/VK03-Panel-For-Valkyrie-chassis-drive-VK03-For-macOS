@@ -2,6 +2,14 @@
 
 > 本仓库是 [Archibald-Lewis/vk03-panel](https://github.com/Archibald-Lewis/vk03-panel)（[Releases](https://github.com/Archibald-Lewis/vk03-panel/releases)）的 fork；以下 1.3.x 条目均为本分支在上游之上的增量改动，上游历史见原仓库。致谢见 [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md)。
 
+## 1.3.3 — switchable themes and no auto-launch of Audirvana Studio
+
+- Add two switchable, persistent panel themes that both follow the system light/dark appearance: **Tech Blue** (`tech`, the original glass-card look, default) and **Hand-drawn Starry Sky** (`sketch`, Van Gogh-inspired starry sky plates with paper tags, hand-drawn double outlines, handwritten font and golden accents). Switching is desktop-only (menu-bar "副屏主题" or the settings window theme picker) so physical panel taps cannot trigger it. See `docs/THEMES.md` and `screenshots/theme-*.png`.
+- Never auto-launch Audirvana Studio: sending an AppleEvent to a stopped app made macOS start it at login and whenever the panel opened. All AppleScript reads and transport commands are now gated on `NSRunningApplication.runningApplications(withBundleIdentifier:)`, startup authorization only runs if the player is already active, and `NSWorkspace` launch/terminate observers load playback after the user opens the player and clear stale metadata when it quits.
+- The "连接 Audirvana Studio…" menu item shows a notice instead of launching the player when it is stopped; reduce the authorization retry interval to 4 s for faster recovery once the player is running.
+- Sync the version string rendered on the panel with the app version (v1.3.3).
+- Version 1.3.3 (build 8). Verified with Audirvana Studio 3.4.0 on macOS Tahoe 26.7.3, Intel Core i5-14600KF, RX 6900 XT spoofed as W6900X.
+
 ## 1.3.2 — reboot-proof media text and Audirvana volume control
 
 - Fix garbled Chinese titles after a reboot: launchd starts the login agent without a UTF-8 locale, so `lsof -Fn` escapes every non-ASCII byte as a literal `\xNN` string. Force `LANG` / `LC_ALL` on the child process and decode any remaining byte escapes back to UTF-8. The file fallback also reads duration from ffprobe and splits whole-disc tags into artist / album.

@@ -41,10 +41,30 @@ final class SystemState {
             guard let self else { return }
             self.lock.lock(); self.mediaStatus=status; self.lock.unlock()
         }
+        self.audirvana.onClear={ [weak self] in self?.clearAudirvanaMedia() }
     }
     func stop() { self.mediaBridge.stop(); self.audirvana.stop(); self.upnp.stop() }
     func didWake() { self.mediaBridge.restart(); self.audirvana.restart(); self.upnp.invalidate() }
+    var isAudirvanaRunning: Bool { self.audirvana.isActive }
     func connectAudirvana() { self.audirvana.requestAuthorization() }
+
+    /// Drop stale Audirvana playback once the player is closed.
+    private func clearAudirvanaMedia() {
+        self.lock.lock(); defer { self.lock.unlock() }
+        guard self.value.source.contains("Audirvana") else { return }
+        self.value.playing=false
+        self.value.title=""
+        self.value.artist=""
+        self.value.album=""
+        self.value.source=""
+        self.value.duration=0
+        self.value.elapsed=0
+        self.value.artwork=nil
+        self.value.artworkSource=""
+        self.value.artworkLink=nil
+        self.albumKey=""
+        self.lastArtwork=nil
+    }
 
     func snapshot() -> SystemSnapshot {
         self.lock.lock();defer { self.lock.unlock() }
@@ -115,6 +135,8 @@ final class SystemState {
         return (0..<64).allSatisfy({ pixels[$0*4]<4 && pixels[$0*4+1]<4 && pixels[$0*4+2]<4 }) ? nil:image
     }
     private func receiveMedia(_ dictionary:[String:Any]) {
+        // Never show Audirvana playback information while Audirvana is closed.
+        if !self.audirvana.isActive && (dictionary["source"] as? String)?.contains("Audirvana") == true { return }
         // While Audirvana is playing, its direct feed wins over Now Playing.
         if self.audirvana.isActive && dictionary["source"] == nil { return }
         self.lock.lock()

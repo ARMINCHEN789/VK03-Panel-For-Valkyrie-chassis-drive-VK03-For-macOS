@@ -5,6 +5,11 @@ import ImageIO
 // All coordinates here are in the physical landscape panel's 960 × 360 space.
 enum PanelPage { case dashboard, hardware, power }
 
+// Themes are selectable and persistent; each theme still follows the system's
+// light/dark appearance. `tech` is the original built-in look, `sketch` is the
+// hand-drawn Van Gogh starry-sky theme.
+enum PanelTheme: String { case tech = "tech", sketch = "sketch" }
+
 enum PanelLayout {
     // Dashboard — media and metrics
     static let media = CGRect(x: 22, y: 140, width: 214, height: 100)
@@ -33,14 +38,31 @@ enum PanelLayout {
 
 final class PanelRenderer {
     var darkMode = false
+    var theme: PanelTheme = .tech
     var system = SystemSnapshot()
     var page: PanelPage = .dashboard
     var lockProgress = 0.0
     var holdProgress = 0.0
     var holdRect: CGRect?
     var pressedRect: CGRect?
-    var version = "1.3.2"
+    var version = "1.3.3"
     private var symbols = [String: CGImage]()
+    private var backgrounds: [Bool: CGImage] = [:]
+    private lazy var sketchFontRegular: CGFont? = {
+        for name in ["MarkerFelt-Thin", "ChalkboardSE-Regular", "ComicSansMS", "ArialRoundMT-Bold"] {
+            if let font = CGFont(name as CFString) { return font }
+        }
+        return nil
+    }()
+    private func background(_ dark: Bool) -> CGImage? {
+        if let cached = self.backgrounds[dark] { return cached }
+        let name = dark ? "vk03-dark-bg-960" : "vk03-light-bg-960"
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let img = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        self.backgrounds[dark] = img
+        return img
+    }
     private var cpuHistory = [Double]()
     private var gpuHistory = [Double]()
     private var memoryHistory = [Double]()
@@ -81,48 +103,56 @@ final class PanelRenderer {
 
     private struct Palette {
         let dark: Bool
+        let theme: PanelTheme
         let ink: CGColor, secondary: CGColor, muted: CGColor
         let accent: CGColor, cyan: CGColor, purple: CGColor, orange: CGColor
         let card: CGColor, cardStroke: CGColor, track: CGColor, divider: CGColor
         let backdrop: [CGColor]
 
-        init(dark: Bool) {
+        init(dark: Bool, theme: PanelTheme) {
             func c(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor {
                 NSColor(srgbRed: r, green: g, blue: b, alpha: a).cgColor
             }
             self.dark = dark
-            if dark {
-                ink = c(0.97, 0.98, 1.0)
-                secondary = c(0.62, 0.70, 0.82)
-                muted = c(0.40, 0.48, 0.60)
-                accent = c(0.35, 0.72, 1.0)
-                cyan = c(0.24, 0.88, 0.83)
-                purple = c(0.73, 0.60, 1.0)
-                orange = c(1.0, 0.63, 0.35)
-                card = c(0.075, 0.105, 0.165, 0.88)
-                cardStroke = c(1, 1, 1, 0.10)
-                track = c(1, 1, 1, 0.09)
-                divider = c(1, 1, 1, 0.08)
-                backdrop = [c(0.018, 0.030, 0.060), c(0.045, 0.072, 0.125), c(0.022, 0.038, 0.072)]
+            self.theme = theme
+            if theme == .sketch {
+                if dark {
+                    // Warm cream ink over the dark starry sky; golden star accents.
+                    ink = c(0.99, 0.96, 0.87); secondary = c(0.83, 0.85, 0.80); muted = c(0.62, 0.66, 0.64)
+                    accent = c(1.0, 0.83, 0.36); cyan = c(0.52, 0.88, 0.90); purple = c(0.82, 0.70, 0.96); orange = c(1.0, 0.68, 0.38)
+                    card = c(0.06, 0.10, 0.20, 0.72); cardStroke = c(1, 0.90, 0.68, 0.30)
+                    track = c(1, 1, 1, 0.12); divider = c(1, 1, 1, 0.10)
+                    backdrop = [c(0.02, 0.04, 0.10), c(0.05, 0.09, 0.18), c(0.02, 0.05, 0.12)]
+                } else {
+                    // Deep ink over the bright painted sky; warm golden-brown accents.
+                    ink = c(0.10, 0.15, 0.26); secondary = c(0.28, 0.35, 0.45); muted = c(0.46, 0.51, 0.58)
+                    accent = c(0.72, 0.47, 0.10); cyan = c(0.03, 0.46, 0.50); purple = c(0.48, 0.33, 0.72); orange = c(0.84, 0.40, 0.14)
+                    card = c(1, 0.98, 0.92, 0.76); cardStroke = c(0.45, 0.40, 0.30, 0.38)
+                    track = c(0.25, 0.30, 0.40, 0.14); divider = c(0.25, 0.30, 0.40, 0.12)
+                    backdrop = [c(0.80, 0.87, 0.94), c(0.90, 0.92, 0.94), c(0.82, 0.88, 0.92)]
+                }
             } else {
-                ink = c(0.09, 0.13, 0.21)
-                secondary = c(0.34, 0.41, 0.52)
-                muted = c(0.50, 0.56, 0.65)
-                accent = c(0.03, 0.42, 0.90)
-                cyan = c(0.01, 0.55, 0.57)
-                purple = c(0.47, 0.32, 0.86)
-                orange = c(0.86, 0.42, 0.13)
-                card = c(1, 1, 1, 0.74)
-                cardStroke = c(1, 1, 1, 0.92)
-                track = c(0.25, 0.34, 0.48, 0.11)
-                divider = c(0.25, 0.34, 0.48, 0.10)
-                backdrop = [c(0.76, 0.83, 0.92), c(0.88, 0.91, 0.96), c(0.78, 0.85, 0.91)]
+                // Original built-in tech theme (restored), follows system light/dark.
+                if dark {
+                    ink = c(0.97, 0.98, 1.0); secondary = c(0.62, 0.70, 0.82); muted = c(0.40, 0.48, 0.60)
+                    accent = c(0.35, 0.72, 1.0); cyan = c(0.24, 0.88, 0.83); purple = c(0.73, 0.60, 1.0); orange = c(1.0, 0.63, 0.35)
+                    card = c(0.075, 0.105, 0.165, 0.88); cardStroke = c(1, 1, 1, 0.10)
+                    track = c(1, 1, 1, 0.09); divider = c(1, 1, 1, 0.08)
+                    backdrop = [c(0.018, 0.030, 0.060), c(0.045, 0.072, 0.125), c(0.022, 0.038, 0.072)]
+                } else {
+                    ink = c(0.09, 0.13, 0.21); secondary = c(0.34, 0.41, 0.52); muted = c(0.50, 0.56, 0.65)
+                    accent = c(0.03, 0.42, 0.90); cyan = c(0.01, 0.55, 0.57); purple = c(0.47, 0.32, 0.86); orange = c(0.86, 0.42, 0.13)
+                    card = c(1, 1, 1, 0.74); cardStroke = c(1, 1, 1, 0.92)
+                    track = c(0.25, 0.34, 0.48, 0.11); divider = c(0.25, 0.34, 0.48, 0.10)
+                    backdrop = [c(0.76, 0.83, 0.92), c(0.88, 0.91, 0.96), c(0.78, 0.85, 0.91)]
+                }
             }
         }
     }
 
     private func draw(_ data: Metrics, in c: CGContext) {
-        let p = Palette(dark: self.darkMode)
+        let p = Palette(dark: self.darkMode, theme: self.theme)
+        let sketch = self.theme == .sketch
         func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor {
             NSColor(srgbRed: r, green: g, blue: b, alpha: a).cgColor
         }
@@ -131,16 +161,35 @@ final class PanelRenderer {
         }
         func card(_ rect: CGRect, _ radius: CGFloat = 24, _ tint: CGColor? = nil) {
             let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
-            c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: 4), blur: 16,
-                color: color(0, 0, 0, self.darkMode ? 0.32 : 0.07))
-            c.setFillColor(p.card); c.addPath(path); c.fillPath(); c.restoreGState()
-            c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.28 : 0.18) ?? p.cardStroke)
-            c.setLineWidth(1); c.addPath(path); c.strokePath()
-            c.saveGState(); c.addPath(path); c.clip()
-            let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-                colors: [color(1, 1, 1, self.darkMode ? 0.05 : 0.32), color(1, 1, 1, 0)] as CFArray, locations: [0, 1])!
-            c.drawLinearGradient(g, start: rect.origin, end: CGPoint(x: rect.minX, y: rect.maxY), options: [])
-            c.restoreGState()
+            if sketch {
+                // Cardboard tag: soft drop shadow, warm paper fill, hand-drawn double outline.
+                c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: 5), blur: 12,
+                    color: color(0.05, 0.04, 0.02, self.darkMode ? 0.45 : 0.28))
+                c.setFillColor(p.card); c.addPath(path); c.fillPath(); c.restoreGState()
+                c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.55 : 0.45) ?? p.cardStroke)
+                c.setLineWidth(2); c.setLineJoin(.round); c.addPath(path); c.strokePath()
+                let inner = rect.insetBy(dx: 4, dy: 4)
+                c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.22 : 0.18) ?? p.cardStroke)
+                c.setLineWidth(1)
+                c.addPath(CGPath(roundedRect: inner, cornerWidth: radius - 3, cornerHeight: radius - 3, transform: nil)); c.strokePath()
+                c.saveGState(); c.addPath(path); c.clip()
+                let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                    colors: [color(1, 1, 1, self.darkMode ? 0.06 : 0.40), color(1, 1, 1, 0)] as CFArray, locations: [0, 1])!
+                c.drawLinearGradient(g, start: rect.origin, end: CGPoint(x: rect.minX, y: rect.maxY), options: [])
+                c.restoreGState()
+            } else {
+                // Original tech theme glass card.
+                c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: 4), blur: 16,
+                    color: color(0, 0, 0, self.darkMode ? 0.32 : 0.07))
+                c.setFillColor(p.card); c.addPath(path); c.fillPath(); c.restoreGState()
+                c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.28 : 0.18) ?? p.cardStroke)
+                c.setLineWidth(1); c.addPath(path); c.strokePath()
+                c.saveGState(); c.addPath(path); c.clip()
+                let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                    colors: [color(1, 1, 1, self.darkMode ? 0.05 : 0.32), color(1, 1, 1, 0)] as CFArray, locations: [0, 1])!
+                c.drawLinearGradient(g, start: rect.origin, end: CGPoint(x: rect.minX, y: rect.maxY), options: [])
+                c.restoreGState()
+            }
         }
         func text(_ value: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ tint: CGColor? = nil,
                   _ weight: NSFont.Weight = .regular, _ mono: Bool = false, _ maxWidth: CGFloat = 1000) {
@@ -208,18 +257,34 @@ final class PanelRenderer {
             round(rect.insetBy(dx: 5, dy: 5), 22, tint.copy(alpha: self.darkMode ? 0.22 : 0.16)!)
         }
 
-        // Background: deep space gradient, two soft light pools and a faint scan grid.
-        let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: p.backdrop as CFArray,
-            locations: [0, 0.5, 1])!
-        c.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 960, y: 360), options: [])
-        for (center, tint) in [(CGPoint(x: 250, y: -40), p.accent), (CGPoint(x: 880, y: 400), p.cyan)] {
-            let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-                colors: [tint.copy(alpha: self.darkMode ? 0.16 : 0.10)!, tint.copy(alpha: 0)!] as CFArray, locations: [0, 1])!
-            c.drawRadialGradient(g, startCenter: center, startRadius: 0, endCenter: center, endRadius: 440, options: [])
-        }
-        c.setStrokeColor(color(1, 1, 1, self.darkMode ? 0.022 : 0.06)); c.setLineWidth(1)
-        for y in stride(from: 60, to: 360, by: 60) {
-            c.move(to: CGPoint(x: 0, y: CGFloat(y))); c.addLine(to: CGPoint(x: 960, y: CGFloat(y))); c.strokePath()
+        if sketch {
+            // Hand-drawn Van Gogh sky (dark/light variant follows system), with a
+            // gentle veil so the readouts stay legible over the brushwork.
+            if let bg = self.background(self.darkMode) {
+                c.saveGState(); c.translateBy(x: 0, y: 360); c.scaleBy(x: 1, y: -1)
+                c.draw(bg, in: CGRect(x: 0, y: 0, width: 960, height: 360)); c.restoreGState()
+            } else {
+                let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: p.backdrop as CFArray,
+                    locations: [0, 0.5, 1])!
+                c.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 960, y: 360), options: [])
+            }
+            let veil = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                colors: [color(0, 0, 0, 0), color(0, 0, 0, self.darkMode ? 0.34 : 0.13)] as CFArray, locations: [0, 1])!
+            c.drawLinearGradient(veil, start: CGPoint(x: 0, y: 250), end: CGPoint(x: 0, y: 360), options: [])
+        } else {
+            // Original tech theme: deep-space gradient, soft light pools, faint scan grid.
+            let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: p.backdrop as CFArray,
+                locations: [0, 0.5, 1])!
+            c.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 960, y: 360), options: [])
+            for (center, tint) in [(CGPoint(x: 250, y: -40), p.accent), (CGPoint(x: 880, y: 400), p.cyan)] {
+                let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                    colors: [tint.copy(alpha: self.darkMode ? 0.16 : 0.10)!, tint.copy(alpha: 0)!] as CFArray, locations: [0, 1])!
+                c.drawRadialGradient(g, startCenter: center, startRadius: 0, endCenter: center, endRadius: 440, options: [])
+            }
+            c.setStrokeColor(color(1, 1, 1, self.darkMode ? 0.022 : 0.06)); c.setLineWidth(1)
+            for y in stride(from: 60, to: 360, by: 60) {
+                c.move(to: CGPoint(x: 0, y: CGFloat(y))); c.addLine(to: CGPoint(x: 960, y: CGFloat(y))); c.strokePath()
+            }
         }
 
         let temperature = data.temperature.map { String(format: "%.0f°", $0) } ?? "—"

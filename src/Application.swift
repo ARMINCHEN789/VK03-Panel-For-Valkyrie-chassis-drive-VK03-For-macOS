@@ -1,6 +1,6 @@
 import AppKit
 
-final class PanelApplication: NSObject, NSApplicationDelegate {
+final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let preferences = UserDefaults.standard
     private let queue = DispatchQueue(label: "local.codex.VK03Panel.transport", qos: .utility)
     private let reader = MetricsReader()
@@ -15,6 +15,7 @@ final class PanelApplication: NSObject, NSApplicationDelegate {
     private var preview: NSImageView?
     private var statusLabel: NSTextField?
     private var rotations: NSPopUpButton?
+    private var themePicker: NSPopUpButton?
     private var loginCheckbox: NSButton?
     private var appearanceObservation: NSKeyValueObservation?
     private var frames = 0
@@ -29,7 +30,7 @@ final class PanelApplication: NSObject, NSApplicationDelegate {
     private var page: PanelPage = .dashboard
     private var exporter: Process?
     private var lastExporterCheck = Date.distantPast
-    private let version = "1.3.2"
+    private let version = "1.3.3"
     private let dataDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("VK03Panel", isDirectory: true)
     private let feedDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -47,7 +48,9 @@ final class PanelApplication: NSObject, NSApplicationDelegate {
         let main = NSMenu(), appItem = NSMenuItem(), appMenu = NSMenu()
         let quitItem = NSMenuItem(title: "退出副屏监控", action: #selector(self.quit), keyEquivalent: "q"); quitItem.target = self
         appMenu.addItem(quitItem); appItem.submenu = appMenu; main.addItem(appItem); NSApp.mainMenu = main
-        self.preferences.register(defaults: ["rotation": 90])
+        self.preferences.register(defaults: ["rotation": 90, "theme": PanelTheme.tech.rawValue])
+        self.renderer.theme = PanelTheme(rawValue: self.preferences.string(forKey: "theme") ?? "") ?? .tech
+        self.renderer.version = self.version
         try? FileManager.default.createDirectory(at: self.dataDirectory, withIntermediateDirectories: true)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let icon = NSImage(systemSymbolName: "display", accessibilityDescription: "VK03 副屏监控")?
@@ -60,9 +63,15 @@ final class PanelApplication: NSObject, NSApplicationDelegate {
         let hardware = NSMenuItem(title: "硬件信息", action: #selector(self.showHardware), keyEquivalent: ""); hardware.target = self; menu.addItem(hardware)
         let connect = NSMenuItem(title: "连接 Audirvana Studio…", action: #selector(self.connectAudirvana), keyEquivalent: ""); connect.target = self; menu.addItem(connect)
         menu.addItem(.separator())
+        let themeMenu = NSMenu()
+        let techItem = NSMenuItem(title: "科技蓝（原版）", action: #selector(self.useTechTheme), keyEquivalent: ""); techItem.target = self; themeMenu.addItem(techItem)
+        let sketchItem = NSMenuItem(title: "手绘星空", action: #selector(self.useSketchTheme), keyEquivalent: ""); sketchItem.target = self; themeMenu.addItem(sketchItem)
+        let themeItem = NSMenuItem(title: "副屏主题", action: nil, keyEquivalent: ""); themeItem.submenu = themeMenu; menu.addItem(themeItem)
+        menu.addItem(.separator())
         let settings = NSMenuItem(title: "副屏设置…", action: #selector(self.showWindow), keyEquivalent: ""); settings.target = self; menu.addItem(settings)
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "退出副屏监控", action: #selector(self.quit), keyEquivalent: ""); quit.target = self; menu.addItem(quit)
+        menu.delegate = self
         item.menu = menu; self.statusItem = item
         self.makeWindow()
         self.appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] _, _ in self?.applyAppearance() }
@@ -77,9 +86,13 @@ final class PanelApplication: NSObject, NSApplicationDelegate {
         timer.schedule(deadline: .now(), repeating: 1, leeway: .milliseconds(80))
         timer.setEventHandler { [weak self] in self?.update() }
         self.timer = timer; timer.resume()
-        // Ask once for Automation access to Audirvana. macOS shows a dialog the
-        // user approves a single time; until then media keys still work.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.system.connectAudirvana() }
+        // Only ask for Automation access when Audirvana is already running.
+        // Sending an AppleEvent to a stopped app would launch it at login or
+        // when the panel opens, so we wait for the user to open Audirvana first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.system.isAudirvanaRunning else { return }
+            self.system.connectAudirvana()
+        }
     }
 
     private func makeWindow() {
@@ -93,9 +106,14 @@ final class PanelApplication: NSObject, NSApplicationDelegate {
         picker.addItems(withTitles: ["方向  0°", "方向  90°", "方向  180°", "方向  270°"])
         picker.selectItem(at: [0, 90, 180, 270].firstIndex(of: self.preferences.integer(forKey: "rotation")) ?? 1)
         picker.target = self; picker.action = #selector(self.rotate); controls.addSubview(picker); self.rotations = picker
-        let label = NSTextField(labelWithString: "正在连接副屏…"); label.frame = NSRect(x: 190, y: 12, width: 400, height: 22)
+        let themePicker = NSPopUpButton(frame: NSRect(x: 178, y: 9, width: 132, height: 28))
+        themePicker.addItems(withTitles: ["科技蓝（原版）", "手绘星空"])
+        let currentTheme = PanelTheme(rawValue: self.preferences.string(forKey: "theme") ?? "") ?? .tech
+        themePicker.selectItem(at: currentTheme == .sketch ? 1 : 0)
+        themePicker.target = self; themePicker.action = #selector(self.changeTheme); controls.addSubview(themePicker); self.themePicker = themePicker
+        let label = NSTextField(labelWithString: "正在连接副屏…"); label.frame = NSRect(x: 318, y: 12, width: 440, height: 22)
         label.font = .systemFont(ofSize: 12); label.textColor = .secondaryLabelColor; controls.addSubview(label); self.statusLabel = label
-        let theme = NSTextField(labelWithString: "外观跟随系统 · v\(self.version)"); theme.frame = NSRect(x: 780, y: 12, width: 165, height: 22)
+        let theme = NSTextField(labelWithString: "深浅随系统 · v\(self.version)"); theme.frame = NSRect(x: 780, y: 12, width: 165, height: 22)
         theme.alignment = .right; theme.font = .systemFont(ofSize: 12); theme.textColor = .secondaryLabelColor; controls.addSubview(theme)
         let image = NSImageView(frame: NSRect(x: 20, y: 64, width: 960, height: 360)); image.imageScaling = .scaleProportionallyUpOrDown
         content.addSubview(image); self.preview = image
@@ -360,12 +378,39 @@ final class PanelApplication: NSObject, NSApplicationDelegate {
     @objc private func rotate() {
         self.preferences.set([0, 90, 180, 270][self.rotations?.indexOfSelectedItem ?? 1], forKey: "rotation")
     }
+    private func applyTheme(_ theme: PanelTheme) {
+        self.preferences.set(theme.rawValue, forKey: "theme")
+        self.themePicker?.selectItem(at: theme == .sketch ? 1 : 0)
+        self.queue.async { self.renderer.theme = theme; self.update() }
+    }
+    @objc private func changeTheme() {
+        self.applyTheme((self.themePicker?.indexOfSelectedItem ?? 0) == 1 ? .sketch : .tech)
+    }
+    @objc private func useTechTheme() { self.applyTheme(.tech) }
+    @objc private func useSketchTheme() { self.applyTheme(.sketch) }
     @objc private func showWindow() { self.window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
     @objc private func showDashboard() { self.setPage(.dashboard) }
     @objc private func showHardware() { self.setPage(.hardware) }
-    @objc private func connectAudirvana() { self.system.connectAudirvana() }
+    @objc private func connectAudirvana() {
+        guard self.system.isAudirvanaRunning else {
+            let alert = NSAlert()
+            alert.messageText = "Audirvana Studio 未运行"
+            alert.informativeText = "请先手动打开 Audirvana Studio，副屏会在它启动后自动载入播放信息，不会主动拉起播放器。"
+            alert.addButton(withTitle: "知道了")
+            alert.runModal()
+            return
+        }
+        self.system.connectAudirvana()
+    }
     @objc private func quit() { NSApp.terminate(nil) }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { self.showWindow(); return true }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let current = PanelTheme(rawValue: self.preferences.string(forKey: "theme") ?? "") ?? .tech
+        for item in menu.items {
+            if item.action == #selector(self.useTechTheme) { item.state = current == .tech ? .on : .off }
+            if item.action == #selector(self.useSketchTheme) { item.state = current == .sketch ? .on : .off }
+        }
+    }
     func applicationWillTerminate(_ notification: Notification) {
         self.lockTimer?.invalidate(); self.holdTimer?.invalidate(); self.timer?.cancel(); self.touch.onTouch = nil
         self.touch.stop()

@@ -9,14 +9,22 @@ import ImageIO
 // Audirvana has open (lsof + ffprobe) and its own library database for cover art.
 // A failed first authorization attempt is retried periodically so the direct
 // feed recovers automatically once Audirvana is ready or the user approves TCC.
+//
+// IMPORTANT: Sending an AppleEvent to a stopped app makes macOS launch it.
+// Every AppleScript path here is gated on `isActive`, so VK03 never starts
+// Audirvana Studio itself — playback info is loaded only after the user opens it.
 final class AudirvanaBridge {
     var onUpdate: (([String: Any]) -> Void)?
     var onStatus: ((String) -> Void)?
+    var onClear: (() -> Void)?
 
     private let queue = DispatchQueue(label: "local.codex.VK03Panel.audirvana", qos: .utility)
     private var timer: DispatchSourceTimer?
     private var started = false
     private var authorized = false
+    private var wasActive = false
+    private var launchObserver: NSObjectProtocol?
+    private var terminateObserver: NSObjectProtocol?
     private var lastAuthorizationRetry = Date.distantPast
     private var lastFile = ""
     private var lastCover: Data?
@@ -38,6 +46,8 @@ final class AudirvanaBridge {
     func start() {
         guard !self.started else { return }
         self.started = true
+        self.wasActive = self.isActive
+        self.installAppObservers()
         let source = DispatchSource.makeTimerSource(queue: self.queue)
         source.schedule(deadline: .now() + 0.8, repeating: 1.5, leeway: .milliseconds(150))
         source.setEventHandler { [weak self] in self?.tick() }
@@ -48,6 +58,7 @@ final class AudirvanaBridge {
     func stop() {
         self.timer?.cancel()
         self.timer = nil
+        self.removeAppObservers()
         self.started = false
     }
 
@@ -56,12 +67,54 @@ final class AudirvanaBridge {
         self.start()
     }
 
+    // Watch for the user opening / closing Audirvana Studio. Authorization is
+    // only requested after the app is actually running, never before.
+    private func installAppObservers() {
+        guard self.launchObserver == nil else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        self.launchObserver = center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification,
+            object: nil, queue: .main) { [weak self] note in
+            guard let self, let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier == self.bundleID else { return }
+            self.wasActive = true
+            self.authorized = false
+            self.lastAuthorizationRetry = Date.distantPast
+            self.requestAuthorization()
+        }
+        self.terminateObserver = center.addObserver(forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil, queue: .main) { [weak self] note in
+            guard let self, let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier == self.bundleID else { return }
+            self.wasActive = false
+            self.authorized = false
+            self.onStatus?("not-running")
+            self.onClear?()
+        }
+    }
+
+    private func removeAppObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        if let launchObserver { center.removeObserver(launchObserver) }
+        if let terminateObserver { center.removeObserver(terminateObserver) }
+        self.launchObserver = nil
+        self.terminateObserver = nil
+    }
+
     // Trigger the macOS Automation prompt once. Called shortly after launch and
     // from the "连接 Audirvana Studio…" menu item. Runs on the main thread so
-    // the permission dialog is reliably presented.
+    // the permission dialog is reliably presented. Never sends an AppleEvent
+    // while Audirvana is stopped, because that would silently launch it.
     func requestAuthorization(completion: ((Bool) -> Void)? = nil) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            guard self.isActive else {
+                self.authorized = false
+                self.wasActive = false
+                self.onStatus?("not-running")
+                self.onClear?()
+                completion?(false)
+                return
+            }
             let granted = self.readFromAppleScript() != nil
             self.authorized = granted
             self.onStatus?(granted ? "authorized" : "authorization-required")
@@ -74,13 +127,19 @@ final class AudirvanaBridge {
     private func tick() {
         guard self.isActive else {
             // Stay silent: let the Now Playing bridge serve other players.
+            if self.wasActive {
+                self.wasActive = false
+                self.authorized = false
+                self.onClear?()
+            }
             self.onStatus?("not-running")
             return
         }
+        self.wasActive = true
         // At login the panel often starts before Audirvana has finished loading
         // its library, so the first AppleScript read can fail. Retry at a low
         // frequency instead of staying on the file fallback forever.
-        if !self.authorized, Date().timeIntervalSince(self.lastAuthorizationRetry) > 12 {
+        if !self.authorized, Date().timeIntervalSince(self.lastAuthorizationRetry) > 4 {
             self.lastAuthorizationRetry = Date()
             if self.readFromAppleScript() != nil {
                 self.authorized = true
@@ -108,6 +167,7 @@ final class AudirvanaBridge {
     // MARK: - AppleScript dictionary
 
     private func readFromAppleScript() -> [String: Any]? {
+        guard self.isActive else { return nil }
         let source = """
         with timeout of 3 seconds
         tell application "Audirvana Studio"
@@ -194,6 +254,7 @@ final class AudirvanaBridge {
     }
 
     private func runCommand(_ verb: String) -> Bool {
+        guard self.isActive else { return false }
         let source = """
         with timeout of 2 seconds
         tell application "Audirvana Studio" to \(verb)

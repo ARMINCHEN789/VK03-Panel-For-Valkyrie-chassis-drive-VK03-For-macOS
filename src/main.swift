@@ -38,6 +38,7 @@ do {
         // Synthetic documentation preview: no hardware, account, or playback data is read.
         let renderer = PanelRenderer()
         renderer.darkMode = CommandLine.arguments.contains("--dark")
+        renderer.theme = CommandLine.arguments.contains("--sketch") ? .sketch : .tech
         renderer.page = requestedPage()
         renderer.system.volume = 0.42; renderer.system.title = "渡口"
         renderer.system.artist = "蔡琴"; renderer.system.album = "绝对发烧 14"
@@ -69,6 +70,7 @@ do {
         let rotation = CommandLine.arguments.contains("--landscape") ? 90 : 0
         let renderer = PanelRenderer()
         renderer.darkMode = CommandLine.arguments.contains("--dark")
+        renderer.theme = CommandLine.arguments.contains("--sketch") ? .sketch : .tech
         renderer.page = requestedPage()
         let (image, _) = renderer.render(metrics, rotation: rotation)
         PanelRenderer.save(image, to: URL(fileURLWithPath: CommandLine.arguments[index + 1]))

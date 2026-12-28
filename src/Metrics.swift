@@ -33,6 +33,15 @@ struct Metrics: Codable {
     var machineModel = ""
     var bootloader = ""
 
+    // Hand-drawn theme: live network + optional SMC sensors (all optional).
+    var networkDown: Double?      // bytes/sec
+    var networkUp: Double?        // bytes/sec
+    var cpuVoltage: Double?
+    var gpuVoltage: Double?
+    var mainboardTemp: Double?
+    var memoryTemp: Double?
+    var vrmTemp: Double?
+
     var hasStats: Bool { self.frequency != nil && self.cpu != nil }
 }
 
@@ -76,6 +85,17 @@ final class MetricsReader {
             result.gpuFan = detail["fan"]
             result.gpuVramUsed = detail["vramUsed"].map { $0 / 1_073_741_824 }
             result.gpuVramTotal = detail["vramTotal"].map { $0 / 1_073_741_824 }
+        }
+        if let network = self.channel("network") {
+            result.networkDown = network["down"]
+            result.networkUp = network["up"]
+        }
+        if let extra = self.channel("sensors-extra") {
+            result.cpuVoltage = extra["cpuVoltage"]
+            result.gpuVoltage = extra["gpuVoltage"]
+            result.mainboardTemp = extra["mainboardTemp"]
+            result.memoryTemp = extra["memoryTemp"]
+            result.vrmTemp = extra["vrmTemp"]
         }
         if let hardware = self.object("hardware") {
             if let cpu = hardware["cpu"] as? [String: Any] {
