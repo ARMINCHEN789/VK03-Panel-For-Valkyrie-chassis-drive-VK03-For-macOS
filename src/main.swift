@@ -12,6 +12,22 @@ private func requestedPage() -> PanelPage {
     return .dashboard
 }
 
+private func requestedTheme() -> PanelTheme {
+    if CommandLine.arguments.contains("--eye") { return .eye }
+    if CommandLine.arguments.contains("--silver") { return .silver }
+    if CommandLine.arguments.contains("--pulse") { return .pulse }
+    if CommandLine.arguments.contains("--rog") { return .rog }
+    if CommandLine.arguments.contains("--nebula") { return .nebula }
+    return CommandLine.arguments.contains("--sketch") ? .sketch : .tech
+}
+
+private func requestedAnimationTime() -> Date? {
+    guard let index = CommandLine.arguments.firstIndex(of: "--time"),
+          CommandLine.arguments.count > index + 1,
+          let seconds = Double(CommandLine.arguments[index + 1]) else { return nil }
+    return Date(timeIntervalSinceReferenceDate: seconds)
+}
+
 private func demoMetrics() -> Metrics {
     var metrics = Metrics()
     metrics.date = Date(timeIntervalSince1970: 1793352600)
@@ -38,7 +54,8 @@ do {
         // Synthetic documentation preview: no hardware, account, or playback data is read.
         let renderer = PanelRenderer()
         renderer.darkMode = CommandLine.arguments.contains("--dark")
-        renderer.theme = CommandLine.arguments.contains("--sketch") ? .sketch : .tech
+        renderer.theme = requestedTheme()
+        renderer.animationTime = requestedAnimationTime()
         renderer.page = requestedPage()
         renderer.system.volume = 0.42; renderer.system.title = "渡口"
         renderer.system.artist = "蔡琴"; renderer.system.album = "绝对发烧 14"
@@ -70,7 +87,8 @@ do {
         let rotation = CommandLine.arguments.contains("--landscape") ? 90 : 0
         let renderer = PanelRenderer()
         renderer.darkMode = CommandLine.arguments.contains("--dark")
-        renderer.theme = CommandLine.arguments.contains("--sketch") ? .sketch : .tech
+        renderer.theme = requestedTheme()
+        renderer.animationTime = requestedAnimationTime()
         renderer.page = requestedPage()
         let (image, _) = renderer.render(metrics, rotation: rotation)
         PanelRenderer.save(image, to: URL(fileURLWithPath: CommandLine.arguments[index + 1]))

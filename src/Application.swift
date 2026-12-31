@@ -16,6 +16,8 @@ final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusLabel: NSTextField?
     private var rotations: NSPopUpButton?
     private var themePicker: NSPopUpButton?
+    private var appearancePicker: NSPopUpButton?
+    private var appearanceMode: PanelAppearance = PanelAppearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .auto
     private var loginCheckbox: NSButton?
     private var appearanceObservation: NSKeyValueObservation?
     private var frames = 0
@@ -30,7 +32,7 @@ final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var page: PanelPage = .dashboard
     private var exporter: Process?
     private var lastExporterCheck = Date.distantPast
-    private let version = "1.3.3"
+    private let version = "1.3.4"
     private let dataDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("VK03Panel", isDirectory: true)
     private let feedDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -66,7 +68,17 @@ final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let themeMenu = NSMenu()
         let techItem = NSMenuItem(title: "科技蓝（原版）", action: #selector(self.useTechTheme), keyEquivalent: ""); techItem.target = self; themeMenu.addItem(techItem)
         let sketchItem = NSMenuItem(title: "手绘星空", action: #selector(self.useSketchTheme), keyEquivalent: ""); sketchItem.target = self; themeMenu.addItem(sketchItem)
+        let nebulaItem = NSMenuItem(title: "星云动效", action: #selector(self.useNebulaTheme), keyEquivalent: ""); nebulaItem.target = self; themeMenu.addItem(nebulaItem)
+        let rogItem = NSMenuItem(title: "ROG 赤焰", action: #selector(self.useRogTheme), keyEquivalent: ""); rogItem.target = self; themeMenu.addItem(rogItem)
+        let pulseItem = NSMenuItem(title: "ROG 光脉", action: #selector(self.usePulseTheme), keyEquivalent: ""); pulseItem.target = self; themeMenu.addItem(pulseItem)
+        let silverItem = NSMenuItem(title: "ROG 银辉", action: #selector(self.useSilverTheme), keyEquivalent: ""); silverItem.target = self; themeMenu.addItem(silverItem)
+        let eyeItem = NSMenuItem(title: "ROG 星瞳", action: #selector(self.useEyeTheme), keyEquivalent: ""); eyeItem.target = self; themeMenu.addItem(eyeItem)
         let themeItem = NSMenuItem(title: "副屏主题", action: nil, keyEquivalent: ""); themeItem.submenu = themeMenu; menu.addItem(themeItem)
+        let appearanceMenu = NSMenu()
+        let autoItem = NSMenuItem(title: "跟随系统", action: #selector(self.useAutoAppearance), keyEquivalent: ""); autoItem.target = self; appearanceMenu.addItem(autoItem)
+        let lightItem = NSMenuItem(title: "昼光模式", action: #selector(self.useLightAppearance), keyEquivalent: ""); lightItem.target = self; appearanceMenu.addItem(lightItem)
+        let darkItem = NSMenuItem(title: "星夜模式", action: #selector(self.useDarkAppearance), keyEquivalent: ""); darkItem.target = self; appearanceMenu.addItem(darkItem)
+        let appearanceItem = NSMenuItem(title: "副屏外观", action: nil, keyEquivalent: ""); appearanceItem.submenu = appearanceMenu; menu.addItem(appearanceItem)
         menu.addItem(.separator())
         let settings = NSMenuItem(title: "副屏设置…", action: #selector(self.showWindow), keyEquivalent: ""); settings.target = self; menu.addItem(settings)
         menu.addItem(.separator())
@@ -80,12 +92,9 @@ final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.touch.onTouch = { [weak self] phase, point in self?.handleTouch(phase, point) }
         self.touch.start()
         self.wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
-            object: nil, queue: .main) { [weak self] _ in self?.system.didWake() }
+            object: nil, queue: .main) { [weak self] _ in self?.handleWake() }
         if !CommandLine.arguments.contains("--background") { self.showWindow() }
-        let timer = DispatchSource.makeTimerSource(queue: self.queue)
-        timer.schedule(deadline: .now(), repeating: 1, leeway: .milliseconds(80))
-        timer.setEventHandler { [weak self] in self?.update() }
-        self.timer = timer; timer.resume()
+        self.installTimer()
         // Only ask for Automation access when Audirvana is already running.
         // Sending an AppleEvent to a stopped app would launch it at login or
         // when the panel opens, so we wait for the user to open Audirvana first.
@@ -106,14 +115,18 @@ final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         picker.addItems(withTitles: ["方向  0°", "方向  90°", "方向  180°", "方向  270°"])
         picker.selectItem(at: [0, 90, 180, 270].firstIndex(of: self.preferences.integer(forKey: "rotation")) ?? 1)
         picker.target = self; picker.action = #selector(self.rotate); controls.addSubview(picker); self.rotations = picker
-        let themePicker = NSPopUpButton(frame: NSRect(x: 178, y: 9, width: 132, height: 28))
-        themePicker.addItems(withTitles: ["科技蓝（原版）", "手绘星空"])
+        let themePicker = NSPopUpButton(frame: NSRect(x: 178, y: 9, width: 150, height: 28))
+        themePicker.addItems(withTitles: ["科技蓝（原版）", "手绘星空", "星云动效", "ROG 赤焰", "ROG 光脉", "ROG 银辉", "ROG 星瞳"])
         let currentTheme = PanelTheme(rawValue: self.preferences.string(forKey: "theme") ?? "") ?? .tech
-        themePicker.selectItem(at: currentTheme == .sketch ? 1 : 0)
+        themePicker.selectItem(at: PanelTheme.allCases.firstIndex(of: currentTheme) ?? 0)
         themePicker.target = self; themePicker.action = #selector(self.changeTheme); controls.addSubview(themePicker); self.themePicker = themePicker
-        let label = NSTextField(labelWithString: "正在连接副屏…"); label.frame = NSRect(x: 318, y: 12, width: 440, height: 22)
+        let appearancePicker = NSPopUpButton(frame: NSRect(x: 338, y: 9, width: 112, height: 28))
+        appearancePicker.addItems(withTitles: ["跟随系统", "昼光模式", "星夜模式"])
+        appearancePicker.selectItem(at: PanelAppearance.allCases.firstIndex(of: self.appearanceMode) ?? 0)
+        appearancePicker.target = self; appearancePicker.action = #selector(self.changeAppearance); controls.addSubview(appearancePicker); self.appearancePicker = appearancePicker
+        let label = NSTextField(labelWithString: "正在连接副屏…"); label.frame = NSRect(x: 462, y: 12, width: 300, height: 22)
         label.font = .systemFont(ofSize: 12); label.textColor = .secondaryLabelColor; controls.addSubview(label); self.statusLabel = label
-        let theme = NSTextField(labelWithString: "深浅随系统 · v\(self.version)"); theme.frame = NSRect(x: 780, y: 12, width: 165, height: 22)
+        let theme = NSTextField(labelWithString: "v\(self.version)"); theme.frame = NSRect(x: 780, y: 12, width: 165, height: 22)
         theme.alignment = .right; theme.font = .systemFont(ofSize: 12); theme.textColor = .secondaryLabelColor; controls.addSubview(theme)
         let image = NSImageView(frame: NSRect(x: 20, y: 64, width: 960, height: 360)); image.imageScaling = .scaleProportionallyUpOrDown
         content.addSubview(image); self.preview = image
@@ -127,9 +140,30 @@ final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func applyAppearance() {
-        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        self.queue.async { self.renderer.darkMode = dark }
+        let systemDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let dark: Bool
+        switch self.appearanceMode {
+        case .dark: dark = true
+        case .light: dark = false
+        case .auto: dark = systemDark
+        }
+        self.queue.async { self.renderer.darkMode = dark; self.update() }
     }
+
+    private func applyAppearanceMode(_ mode: PanelAppearance) {
+        self.appearanceMode = mode
+        self.preferences.set(mode.rawValue, forKey: "appearance")
+        self.appearancePicker?.selectItem(at: PanelAppearance.allCases.firstIndex(of: mode) ?? 0)
+        self.applyAppearance()
+    }
+    @objc private func changeAppearance() {
+        let index = self.appearancePicker?.indexOfSelectedItem ?? 0
+        let modes = PanelAppearance.allCases
+        self.applyAppearanceMode(index >= 0 && index < modes.count ? modes[index] : .auto)
+    }
+    @objc private func useAutoAppearance() { self.applyAppearanceMode(.auto) }
+    @objc private func useLightAppearance() { self.applyAppearanceMode(.light) }
+    @objc private func useDarkAppearance() { self.applyAppearanceMode(.dark) }
 
     // MARK: - Metrics exporter watchdog
 
@@ -148,6 +182,36 @@ final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.exporter = process
     }
 
+    // Animated themes need a faster frame cadence; static themes stay at 1 fps.
+    private func installTimer() {
+        self.timer?.cancel()
+        let interval = self.renderer.theme.animatedGIFName != nil ? 0.2 : 1.0
+        let timer = DispatchSource.makeTimerSource(queue: self.queue)
+        timer.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(40))
+        timer.setEventHandler { [weak self] in self?.update() }
+        self.timer = timer; timer.resume()
+    }
+
+    // Release a stale transport off the render queue so teardown can never
+    // block frame delivery, even if a USB handle is slow to close after wake.
+    private func dropPanel() {
+        let stale = self.panel
+        self.panel = nil
+        if stale != nil {
+            DispatchQueue.global(qos: .utility).async { withExtendedLifetime(stale) {} }
+        }
+    }
+
+    @objc private func handleWake() {
+        self.system.didWake()
+        // Wait briefly for USB re-enumeration to settle, then force the next
+        // update() to re-initialize the panel on a fresh handle.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self else { return }
+            self.queue.async { [weak self] in self?.dropPanel() }
+        }
+    }
+
     private func update() {
         autoreleasepool {
             self.ensureExporter()
@@ -159,7 +223,7 @@ final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if self.panel == nil { let connected = try PanelTransport(); try connected.initialize(intermediate: true); self.panel = connected }
                 try self.panel?.send(pixels); self.frames += 1; self.previousError = ""
             } catch {
-                self.panel = nil; status = "等待副屏 · 自动重连"
+                self.dropPanel(); status = "等待副屏 · 自动重连"
                 let message = String(describing: error)
                 if message != self.previousError { fputs(message + "\n", stderr); self.previousError = message }
             }
@@ -380,14 +444,21 @@ final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private func applyTheme(_ theme: PanelTheme) {
         self.preferences.set(theme.rawValue, forKey: "theme")
-        self.themePicker?.selectItem(at: theme == .sketch ? 1 : 0)
-        self.queue.async { self.renderer.theme = theme; self.update() }
+        self.themePicker?.selectItem(at: PanelTheme.allCases.firstIndex(of: theme) ?? 0)
+        self.queue.async { self.renderer.theme = theme; self.installTimer(); self.update() }
     }
     @objc private func changeTheme() {
-        self.applyTheme((self.themePicker?.indexOfSelectedItem ?? 0) == 1 ? .sketch : .tech)
+        let index = self.themePicker?.indexOfSelectedItem ?? 0
+        let themes = PanelTheme.allCases
+        self.applyTheme(index >= 0 && index < themes.count ? themes[index] : .tech)
     }
     @objc private func useTechTheme() { self.applyTheme(.tech) }
     @objc private func useSketchTheme() { self.applyTheme(.sketch) }
+    @objc private func useNebulaTheme() { self.applyTheme(.nebula) }
+    @objc private func useRogTheme() { self.applyTheme(.rog) }
+    @objc private func usePulseTheme() { self.applyTheme(.pulse) }
+    @objc private func useSilverTheme() { self.applyTheme(.silver) }
+    @objc private func useEyeTheme() { self.applyTheme(.eye) }
     @objc private func showWindow() { self.window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
     @objc private func showDashboard() { self.setPage(.dashboard) }
     @objc private func showHardware() { self.setPage(.hardware) }
@@ -409,6 +480,14 @@ final class PanelApplication: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for item in menu.items {
             if item.action == #selector(self.useTechTheme) { item.state = current == .tech ? .on : .off }
             if item.action == #selector(self.useSketchTheme) { item.state = current == .sketch ? .on : .off }
+            if item.action == #selector(self.useNebulaTheme) { item.state = current == .nebula ? .on : .off }
+            if item.action == #selector(self.useRogTheme) { item.state = current == .rog ? .on : .off }
+            if item.action == #selector(self.usePulseTheme) { item.state = current == .pulse ? .on : .off }
+            if item.action == #selector(self.useSilverTheme) { item.state = current == .silver ? .on : .off }
+            if item.action == #selector(self.useEyeTheme) { item.state = current == .eye ? .on : .off }
+            if item.action == #selector(self.useAutoAppearance) { item.state = self.appearanceMode == .auto ? .on : .off }
+            if item.action == #selector(self.useLightAppearance) { item.state = self.appearanceMode == .light ? .on : .off }
+            if item.action == #selector(self.useDarkAppearance) { item.state = self.appearanceMode == .dark ? .on : .off }
         }
     }
     func applicationWillTerminate(_ notification: Notification) {

@@ -51,16 +51,21 @@
 | Windows 11 | [Windows 版](windows/README.md) · .NET / WPF | `cd windows` 后运行 `./build.ps1` |
 | macOS 26 | 本页下方 · Swift / AppKit | 仓库根目录运行 `bash build.sh` |
 
-## 主题说明（1.3.3 起）
+## 主题说明（1.3.3 起，1.3.4 新增动效主题）
 
-内置两套主题，**均随系统深浅色自动切换**，选择保存在本机偏好设置中，重启后保留；主题切换只在桌面端进行，不在副屏触控上提供入口，避免误触。
+内置七套主题，**均随昼光 / 星夜外观自动切换**，选择保存在本机偏好设置中，重启后保留；主题切换只在桌面端进行，不在副屏触控上提供入口，避免误触。
 
 | 主题 | 风格 | 深色 | 浅色 |
 |---|---|---|---|
 | **科技蓝（原版）** `tech` | 默认主题。原版深蓝渐变 + 半透明玻璃卡片 + 蓝色高亮与实时负载曲线 | ![科技蓝深色](screenshots/theme-tech-dark.png) | ![科技蓝浅色](screenshots/theme-tech-light.png) |
 | **手绘星空** `sketch` | 梵高手绘星空底图（内置深 / 浅两套 960×360 背板）+ 暖色纸片标签 + 手绘双描边 + 手写字体与金色星点 | ![手绘星空深色](screenshots/theme-sketch-dark.png) | ![手绘星空浅色](screenshots/theme-sketch-light.png) |
+| **星云动效** `nebula` | 1.3.4 新增。ROG 动态主题之一：109 帧暗色流光星空 GIF + 手绘星空那套双描边界面；推帧 5 fps | ![星云动效星夜](screenshots/theme-nebula-handdrawn-dark.gif) | ![星云动效昼光](screenshots/theme-nebula-handdrawn-light.png) |
+| **ROG 赤焰** `rog` | 1.3.4 新增。ROG 动态主题之二：90 帧 ROG 金属 LOGO / 赤红火焰 GIF + 同一套手绘仪表面板；推帧 5 fps | ![ROG 赤焰星夜](screenshots/theme-rog-night.gif) | ![ROG 赤焰昼光](screenshots/theme-rog-day.gif) |
+| **ROG 光脉** `pulse` | 1.3.4 新增。ROG 动态主题之三：43 帧红色发光电路光脉 GIF + 同一套手绘仪表面板；推帧 5 fps | ![ROG 光脉星夜](screenshots/theme-pulse-night.gif) | ![ROG 光脉昼光](screenshots/theme-pulse-day.gif) |
+| **ROG 银辉** `silver` | 1.3.4 新增。ROG 动态主题之四：102 帧银白金属 ROG 大字 + 紫粉 AURA 灯效 GIF + 同一套手绘仪表面板；推帧 5 fps | ![ROG 银辉星夜](screenshots/theme-silver-night.gif) | ![ROG 银辉昼光](screenshots/theme-silver-day.gif) |
+| **ROG 星瞳** `eye` | 1.3.4 新增。ROG 动态主题之五：ROG LOGO 极轻微呼吸，星光从 LOGO 最亮处向外飞散，全屏大小不一微闪星点异步闪烁，72 帧 / 6 秒无缝循环 + 同一套手绘仪表面板；推帧 5 fps | ![ROG 星瞳星夜](screenshots/theme-eye-night.gif) | ![ROG 星瞳昼光](screenshots/theme-eye-day.gif) |
 
-切换方式：菜单栏显示器图标 →「副屏主题」→「科技蓝（原版）」/「手绘星空」；或打开「副屏设置…」窗口顶部的「副屏主题」下拉框。切换即时生效，当前页面保持不变。详细见 [docs/THEMES.md](docs/THEMES.md)。四张预览图均以合成数据渲染，不读取硬件、账户或播放信息。
+切换方式：菜单栏显示器图标 →「副屏主题」/「副屏外观」；或打开「副屏设置…」窗口顶部的「副屏主题」与「昼光/星夜模式」下拉框。切换即时生效，当前页面保持不变。1.3.4 起外观可独立于系统设为「跟随系统」「昼光模式」「星夜模式」，并保存在本机偏好中。详细见 [docs/THEMES.md](docs/THEMES.md)。预览图均以合成数据渲染，不读取硬件、账户或播放信息。
 
 Windows 版已在 Ryzen 7 9700X + RTX 5070 / MCVKC03 实机验证；触屏使用 USB 直读，支持音量、播放控制和按住锁屏。当前硬件界面参考 Windows 11 任务管理器性能页。
 

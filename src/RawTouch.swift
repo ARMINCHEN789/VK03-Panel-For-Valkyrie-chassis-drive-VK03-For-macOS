@@ -16,9 +16,7 @@ final class RawTouchReader {
         DispatchQueue.main.async { [weak self] in guard let self,!self.shouldStop else { return };self.onState?(connected,message) }
     }
     private func run() {
-        var context:OpaquePointer?
-        guard libusb_init(&context)==0 else { self.state(false,"USB 初始化失败");return }
-        defer { libusb_exit(context) }
+        guard let context=SharedUSB.context else { self.state(false,"USB 初始化失败");return }
         while !self.shouldStop {
             guard let device=libusb_open_device_with_vid_pid(context,0x374a,0xa401) else {
                 self.state(false,"等待触屏 USB");Thread.sleep(forTimeInterval:2);continue

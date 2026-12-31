@@ -105,7 +105,7 @@ def main():
     })
     shutil.copy2(adapter / "bin/mediaremote-adapter.pl", contents / "Resources")
     # Hand-drawn starry-sky theme backgrounds (dark / light follow system appearance).
-    for bg in ("vk03-dark-bg-960.png", "vk03-light-bg-960.png"):
+    for bg in ("vk03-dark-bg-960.png", "vk03-light-bg-960.png", "vk03-animated-bg.gif", "vk03-rog-bg.gif", "vk03-rog-pulse.gif", "vk03-rog-silver.gif", "vk03-rog-eye.gif"):
         shutil.copy2(ROOT / "assets" / bg, contents / "Resources")
     shutil.copy2(ROOT / "licenses/MediaRemoteAdapter-BSD-3-Clause.txt", contents / "Resources")
     shutil.copy2(ROOT / "licenses/libusb-LGPL-2.1.txt", contents / "Resources")
@@ -126,7 +126,7 @@ def main():
         "CFBundleDisplayName": "VK03 副屏监控", "CFBundleExecutable": "VK03Panel",
         "CFBundleIconFile": "VK03Panel", "CFBundleIdentifier": "local.codex.VK03Panel",
         "CFBundleName": "VK03 Panel", "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "1.3.3", "CFBundleVersion": "8",
+        "CFBundleShortVersionString": "1.3.4", "CFBundleVersion": "9",
         "LSMinimumSystemVersion": "26.0", "LSUIElement": True,
         "NSHighResolutionCapable": True, "NSPrincipalClass": "NSApplication",
         "NSAppleEventsUsageDescription": "VK03 副屏需要读取和控制 Audirvana Studio 的播放状态，以便在机箱小屏上显示曲目并响应播放、上一曲、下一曲触摸操作。",

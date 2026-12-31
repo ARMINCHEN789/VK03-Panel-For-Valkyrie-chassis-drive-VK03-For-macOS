@@ -8,6 +8,18 @@ struct PanelError: Error, CustomStringConvertible {
     init(_ message: String) { self.description = message }
 }
 
+// One process-wide libusb context. libusb's Darwin backend runs a global
+// hotplug thread and shares global locks across contexts; calling libusb_exit()
+// while a sleep/wake USB re-enumeration is in flight can deadlock (darwin_exit
+// waits for the hotplug thread to finish, which is waiting on the same lock).
+// Initialize once at process start and never exit; only close device handles.
+enum SharedUSB {
+    static let context: OpaquePointer? = {
+        var ctx: OpaquePointer?
+        return libusb_init(&ctx) == 0 ? ctx : nil
+    }()
+}
+
 // MS912C HID/video protocol, checked against codehz/msdisplay's documented
 // Myth.cool transport. Uses the existing vendor HID device and interface 3;
 // does not detach system drivers, reset USB devices, or flash firmware.
@@ -36,8 +48,9 @@ final class PanelTransport {
               let device = devices.first else { throw PanelError("VK03 display not connected") }
         self.hid = device
         guard IOHIDDeviceOpen(device, 0) == kIOReturnSuccess else { throw PanelError("Cannot open display HID") }
-        guard libusb_init(&self.context) == 0 else { throw PanelError("Cannot initialize USB transport") }
-        guard let opened = libusb_open_device_with_vid_pid(self.context, 0x345f, 0x9132) else {
+        guard let context = SharedUSB.context else { throw PanelError("Cannot initialize USB transport") }
+        self.context = context
+        guard let opened = libusb_open_device_with_vid_pid(context, 0x345f, 0x9132) else {
             throw PanelError("Cannot open USB video device")
         }
         self.handle = opened
@@ -81,7 +94,8 @@ final class PanelTransport {
             if self.claimed { _ = libusb_release_interface(handle, 3) }
             libusb_close(handle)
         }
-        if let context { libusb_exit(context) }
+        // Never call libusb_exit(): see SharedUSB. The shared context lives
+        // until the process exits, so closing a stale handle cannot deadlock.
         if let hid { IOHIDDeviceClose(hid, 0) }
         IOHIDManagerClose(self.manager, 0)
     }

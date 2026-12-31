@@ -7,8 +7,24 @@ enum PanelPage { case dashboard, hardware, power }
 
 // Themes are selectable and persistent; each theme still follows the system's
 // light/dark appearance. `tech` is the original built-in look, `sketch` is the
-// hand-drawn Van Gogh starry-sky theme.
-enum PanelTheme: String { case tech = "tech", sketch = "sketch" }
+// hand-drawn Van Gogh starry-sky theme, `nebula`, `rog`, `pulse`, `silver` and `eye` are ROG
+// animated themes sharing the hand-drawn UI with different bundled GIF backdrops.
+enum PanelTheme: String, CaseIterable { case tech = "tech", sketch = "sketch", nebula = "nebula", rog = "rog", pulse = "pulse", silver = "silver", eye = "eye" }
+
+extension PanelTheme {
+    var isHandDrawn: Bool { self == .sketch || self == .nebula || self == .rog || self == .pulse || self == .silver || self == .eye }
+    var animatedGIFName: String? {
+        switch self {
+        case .nebula: return "vk03-animated-bg"
+        case .rog: return "vk03-rog-bg"
+        case .pulse: return "vk03-rog-pulse"
+        case .silver: return "vk03-rog-silver"
+        case .eye: return "vk03-rog-eye"
+        default: return nil
+        }
+    }
+}
+enum PanelAppearance: String, CaseIterable { case auto = "auto", light = "light", dark = "dark" }
 
 enum PanelLayout {
     // Dashboard — media and metrics
@@ -45,9 +61,12 @@ final class PanelRenderer {
     var holdProgress = 0.0
     var holdRect: CGRect?
     var pressedRect: CGRect?
-    var version = "1.3.3"
+    var version = "1.3.4"
+    // Optional override for deterministic frame capture in --demo mode.
+    var animationTime: Date?
     private var symbols = [String: CGImage]()
     private var backgrounds: [Bool: CGImage] = [:]
+    private var gifCache: [PanelTheme: ([(CGImage, Double)], Double)] = [:]
     private lazy var sketchFontRegular: CGFont? = {
         for name in ["MarkerFelt-Thin", "ChalkboardSE-Regular", "ComicSansMS", "ArialRoundMT-Bold"] {
             if let font = CGFont(name as CFString) { return font }
@@ -62,6 +81,38 @@ final class PanelRenderer {
               let img = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         self.backgrounds[dark] = img
         return img
+    }
+    // Decode each bundled animated GIF once and keep its frames in memory.
+    private func animatedBackground(for theme: PanelTheme) -> ([(CGImage, Double)], Double)? {
+        if let cached = self.gifCache[theme] { return cached }
+        guard let name = theme.animatedGIFName,
+              let url = Bundle.main.url(forResource: name, withExtension: "gif"),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        var frames: [(CGImage, Double)] = []
+        var total = 0.0
+        for index in 0..<CGImageSourceGetCount(source) {
+            guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else { continue }
+            let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+            let gif = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+            var delay = (gif?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.07
+            if delay <= 0 || delay > 1 { delay = 0.07 }
+            frames.append((image, delay))
+            total += delay
+        }
+        guard !frames.isEmpty, total > 0 else { return nil }
+        let result = (frames, total)
+        self.gifCache[theme] = result
+        return result
+    }
+    private func animatedFrame(at date: Date, for theme: PanelTheme) -> CGImage? {
+        guard let (frames, duration) = self.animatedBackground(for: theme) else { return nil }
+        let elapsed = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: duration)
+        var acc = 0.0
+        for (image, delay) in frames {
+            acc += delay
+            if elapsed < acc { return image }
+        }
+        return frames.last?.0
     }
     private var cpuHistory = [Double]()
     private var gpuHistory = [Double]()
@@ -115,20 +166,21 @@ final class PanelRenderer {
             }
             self.dark = dark
             self.theme = theme
-            if theme == .sketch {
+            if theme.isHandDrawn {
+                // Both day and night modes keep the backdrop transparent: the
+                // animated/painted sky shows through, leaving only outlines,
+                // icons and readouts. Light cream ink stays legible over it.
                 if dark {
-                    // Warm cream ink over the dark starry sky; golden star accents.
-                    ink = c(0.99, 0.96, 0.87); secondary = c(0.83, 0.85, 0.80); muted = c(0.62, 0.66, 0.64)
-                    accent = c(1.0, 0.83, 0.36); cyan = c(0.52, 0.88, 0.90); purple = c(0.82, 0.70, 0.96); orange = c(1.0, 0.68, 0.38)
-                    card = c(0.06, 0.10, 0.20, 0.72); cardStroke = c(1, 0.90, 0.68, 0.30)
-                    track = c(1, 1, 1, 0.12); divider = c(1, 1, 1, 0.10)
+                    ink = c(0.99, 0.96, 0.87); secondary = c(0.86, 0.88, 0.83); muted = c(0.66, 0.70, 0.68)
+                    accent = c(1.0, 0.84, 0.38); cyan = c(0.54, 0.89, 0.91); purple = c(0.84, 0.72, 0.97); orange = c(1.0, 0.70, 0.40)
+                    card = c(0.06, 0.10, 0.20, 0.04); cardStroke = c(1, 0.90, 0.68, 0.36)
+                    track = c(1, 1, 1, 0.11); divider = c(1, 1, 1, 0.10)
                     backdrop = [c(0.02, 0.04, 0.10), c(0.05, 0.09, 0.18), c(0.02, 0.05, 0.12)]
                 } else {
-                    // Deep ink over the bright painted sky; warm golden-brown accents.
-                    ink = c(0.10, 0.15, 0.26); secondary = c(0.28, 0.35, 0.45); muted = c(0.46, 0.51, 0.58)
-                    accent = c(0.72, 0.47, 0.10); cyan = c(0.03, 0.46, 0.50); purple = c(0.48, 0.33, 0.72); orange = c(0.84, 0.40, 0.14)
-                    card = c(1, 0.98, 0.92, 0.76); cardStroke = c(0.45, 0.40, 0.30, 0.38)
-                    track = c(0.25, 0.30, 0.40, 0.14); divider = c(0.25, 0.30, 0.40, 0.12)
+                    ink = c(1.0, 0.98, 0.93); secondary = c(0.91, 0.92, 0.88); muted = c(0.74, 0.78, 0.76)
+                    accent = c(1.0, 0.87, 0.46); cyan = c(0.62, 0.92, 0.94); purple = c(0.86, 0.76, 0.98); orange = c(1.0, 0.73, 0.44)
+                    card = c(1, 0.98, 0.92, 0.16); cardStroke = c(1, 0.96, 0.88, 0.50)
+                    track = c(1, 1, 1, 0.13); divider = c(1, 1, 1, 0.11)
                     backdrop = [c(0.80, 0.87, 0.94), c(0.90, 0.92, 0.94), c(0.82, 0.88, 0.92)]
                 }
             } else {
@@ -152,7 +204,7 @@ final class PanelRenderer {
 
     private func draw(_ data: Metrics, in c: CGContext) {
         let p = Palette(dark: self.darkMode, theme: self.theme)
-        let sketch = self.theme == .sketch
+        let sketch = self.theme.isHandDrawn
         func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor {
             NSColor(srgbRed: r, green: g, blue: b, alpha: a).cgColor
         }
@@ -163,18 +215,18 @@ final class PanelRenderer {
             let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
             if sketch {
                 // Cardboard tag: soft drop shadow, warm paper fill, hand-drawn double outline.
-                c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: 5), blur: 12,
-                    color: color(0.05, 0.04, 0.02, self.darkMode ? 0.45 : 0.28))
+                c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: 4), blur: 10,
+                    color: color(0.05, 0.04, 0.02, self.darkMode ? 0.18 : 0.14))
                 c.setFillColor(p.card); c.addPath(path); c.fillPath(); c.restoreGState()
-                c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.55 : 0.45) ?? p.cardStroke)
+                c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.55 : 0.55) ?? p.cardStroke)
                 c.setLineWidth(2); c.setLineJoin(.round); c.addPath(path); c.strokePath()
                 let inner = rect.insetBy(dx: 4, dy: 4)
-                c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.22 : 0.18) ?? p.cardStroke)
+                c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.22 : 0.22) ?? p.cardStroke.copy(alpha: 0.55)!)
                 c.setLineWidth(1)
                 c.addPath(CGPath(roundedRect: inner, cornerWidth: radius - 3, cornerHeight: radius - 3, transform: nil)); c.strokePath()
                 c.saveGState(); c.addPath(path); c.clip()
                 let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-                    colors: [color(1, 1, 1, self.darkMode ? 0.06 : 0.40), color(1, 1, 1, 0)] as CFArray, locations: [0, 1])!
+                    colors: [color(1, 1, 1, self.darkMode ? 0.02 : 0.10), color(1, 1, 1, 0)] as CFArray, locations: [0, 1])!
                 c.drawLinearGradient(g, start: rect.origin, end: CGPoint(x: rect.minX, y: rect.maxY), options: [])
                 c.restoreGState()
             } else {
@@ -191,6 +243,37 @@ final class PanelRenderer {
                 c.restoreGState()
             }
         }
+        // Interactive buttons use a lighter fill and softer outlines than data
+        // cards so the illustrated/animated backdrop shows through.
+        func button(_ rect: CGRect, _ radius: CGFloat = 26, _ tint: CGColor? = nil) {
+            let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            if sketch {
+                c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: 2), blur: 6,
+                    color: color(0.05, 0.04, 0.02, self.darkMode ? 0.08 : 0.08))
+                c.setFillColor(p.card.copy(alpha: self.darkMode ? 0.08 : 0.18)!)
+                c.addPath(path); c.fillPath(); c.restoreGState()
+                c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.32 : 0.36) ??
+                    p.cardStroke.copy(alpha: self.darkMode ? 0.55 : 0.66)!)
+                c.setLineWidth(1.5); c.setLineJoin(.round); c.addPath(path); c.strokePath()
+                let inner = rect.insetBy(dx: 4, dy: 4)
+                c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.12 : 0.12) ??
+                    p.cardStroke.copy(alpha: 0.5)!)
+                c.setLineWidth(0.8)
+                c.addPath(CGPath(roundedRect: inner, cornerWidth: radius - 3, cornerHeight: radius - 3, transform: nil)); c.strokePath()
+                c.saveGState(); c.addPath(path); c.clip()
+                let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                    colors: [color(1, 1, 1, self.darkMode ? 0.01 : 0.06), color(1, 1, 1, 0)] as CFArray, locations: [0, 1])!
+                c.drawLinearGradient(g, start: rect.origin, end: CGPoint(x: rect.minX, y: rect.maxY), options: [])
+                c.restoreGState()
+            } else {
+                c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: 2), blur: 10,
+                    color: color(0, 0, 0, self.darkMode ? 0.16 : 0.04))
+                c.setFillColor(p.card.copy(alpha: self.darkMode ? 0.52 : 0.45)!)
+                c.addPath(path); c.fillPath(); c.restoreGState()
+                c.setStrokeColor(tint?.copy(alpha: self.darkMode ? 0.22 : 0.14) ?? p.cardStroke.copy(alpha: 0.7)!)
+                c.setLineWidth(1); c.addPath(path); c.strokePath()
+            }
+        }
         func text(_ value: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ tint: CGColor? = nil,
                   _ weight: NSFont.Weight = .regular, _ mono: Bool = false, _ maxWidth: CGFloat = 1000) {
             let font = mono ? NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight) : NSFont.systemFont(ofSize: size, weight: weight)
@@ -200,7 +283,9 @@ final class PanelRenderer {
                 let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attrs))
                 line = CTLineCreateTruncatedLine(line, Double(maxWidth), .end, ellipsis) ?? line
             }
-            c.saveGState(); c.translateBy(x: x, y: y + font.ascender); c.scaleBy(x: 1, y: -1)
+            c.saveGState()
+            if sketch { c.setShadow(offset: .zero, blur: 3, color: color(0, 0, 0, self.darkMode ? 0.55 : 0.45)) }
+            c.translateBy(x: x, y: y + font.ascender); c.scaleBy(x: 1, y: -1)
             c.textMatrix = .identity; c.textPosition = .zero; CTLineDraw(line, c); c.restoreGState()
         }
         func image(_ image: CGImage, _ rect: CGRect) {
@@ -224,8 +309,8 @@ final class PanelRenderer {
         }
         func capsule(_ name: String, _ center: CGPoint, _ size: CGFloat, _ tint: CGColor) {
             let box = CGRect(x: center.x - 17, y: center.y - 17, width: 34, height: 34)
-            round(box, 11, tint.copy(alpha: self.darkMode ? 0.20 : 0.13)!)
-            c.setStrokeColor(tint.copy(alpha: self.darkMode ? 0.30 : 0.20)!); c.setLineWidth(1)
+            round(box, 11, tint.copy(alpha: sketch ? (self.darkMode ? 0.06 : 0.11) : (self.darkMode ? 0.20 : 0.13))!)
+            c.setStrokeColor(tint.copy(alpha: sketch ? 0.32 : (self.darkMode ? 0.30 : 0.20))!); c.setLineWidth(1)
             c.addPath(CGPath(roundedRect: box, cornerWidth: 11, cornerHeight: 11, transform: nil)); c.strokePath()
             symbol(name, center, size, tint)
         }
@@ -254,12 +339,32 @@ final class PanelRenderer {
             c.restoreGState()
         }
         func pressed(_ rect: CGRect, _ tint: CGColor) {
-            round(rect.insetBy(dx: 5, dy: 5), 22, tint.copy(alpha: self.darkMode ? 0.22 : 0.16)!)
+            round(rect.insetBy(dx: 5, dy: 5), 22, tint.copy(alpha: sketch ? (self.darkMode ? 0.08 : 0.11) : (self.darkMode ? 0.14 : 0.10))!)
         }
 
-        if sketch {
-            // Hand-drawn Van Gogh sky (dark/light variant follows system), with a
-            // gentle veil so the readouts stay legible over the brushwork.
+        if self.theme.animatedGIFName != nil, let frame = self.animatedFrame(at: self.animationTime ?? Date(), for: self.theme) {
+            // Animated starry light-flow backdrop under the hand-drawn UI:
+            // aspect-fill the GIF onto 960x360 (no distortion), with a veil
+            // tuned to the hand-drawn palette for legibility.
+            let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: p.backdrop as CFArray,
+                locations: [0, 0.5, 1])!
+            c.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 960, y: 360), options: [])
+            c.saveGState(); c.translateBy(x: 0, y: 360); c.scaleBy(x: 1, y: -1)
+            let scale = max(960 / CGFloat(frame.width), 360 / CGFloat(frame.height))
+            let w = CGFloat(frame.width) * scale, h = CGFloat(frame.height) * scale
+            c.draw(frame, in: CGRect(x: (960 - w) / 2, y: (360 - h) / 2, width: w, height: h))
+            c.restoreGState()
+            if self.darkMode {
+                let veil = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                    colors: [color(0.02, 0.04, 0.10, 0), color(0.02, 0.04, 0.10, 0.18)] as CFArray, locations: [0, 1])!
+                c.drawLinearGradient(veil, start: CGPoint(x: 0, y: 140), end: CGPoint(x: 0, y: 360), options: [])
+            } else {
+                c.setFillColor(color(1, 0.98, 0.94, 0.20))
+                c.fill(CGRect(x: 0, y: 0, width: 960, height: 360))
+            }
+        } else if sketch {
+            // Hand-drawn Van Gogh sky (dark/light variant follows appearance),
+            // with a gentle veil so the readouts stay legible over the brushwork.
             if let bg = self.background(self.darkMode) {
                 c.saveGState(); c.translateBy(x: 0, y: 360); c.scaleBy(x: 1, y: -1)
                 c.draw(bg, in: CGRect(x: 0, y: 0, width: 960, height: 360)); c.restoreGState()
@@ -269,7 +374,7 @@ final class PanelRenderer {
                 c.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 960, y: 360), options: [])
             }
             let veil = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-                colors: [color(0, 0, 0, 0), color(0, 0, 0, self.darkMode ? 0.34 : 0.13)] as CFArray, locations: [0, 1])!
+                colors: [color(0, 0, 0, 0), color(0, 0, 0, self.darkMode ? 0.16 : 0.03)] as CFArray, locations: [0, 1])!
             c.drawLinearGradient(veil, start: CGPoint(x: 0, y: 250), end: CGPoint(x: 0, y: 360), options: [])
         } else {
             // Original tech theme: deep-space gradient, soft light pools, faint scan grid.
@@ -297,11 +402,11 @@ final class PanelRenderer {
         let connected = data.hasStats
 
         switch self.page {
-        case .dashboard: self.drawDashboard(data, c: c, p: p, helpers: (round, card, text, image, symbol, capsule, bar, sparkline, pressed),
+        case .dashboard: self.drawDashboard(data, c: c, p: p, helpers: (round, card, button, text, image, symbol, capsule, bar, sparkline, pressed),
             values: (temperature, frequency, cpu, gpu, used, capacity, memoryFraction, connected))
-        case .hardware: self.drawHardware(data, c: c, p: p, helpers: (round, card, text, symbol, capsule, bar, sparkline, pressed),
+        case .hardware: self.drawHardware(data, c: c, p: p, helpers: (round, card, button, text, symbol, capsule, bar, sparkline, pressed),
             values: (cpu, gpu, used, capacity, memoryFraction))
-        case .power: self.drawPower(c: c, p: p, helpers: (round, card, text, symbol, capsule, bar, sparkline, pressed))
+        case .power: self.drawPower(c: c, p: p, helpers: (round, card, button, text, symbol, capsule, bar, sparkline, pressed))
         }
     }
 
@@ -309,6 +414,7 @@ final class PanelRenderer {
 
     private typealias DashboardHelpers = (round: (CGRect, CGFloat, CGColor) -> Void,
                                          card: (CGRect, CGFloat, CGColor?) -> Void,
+                                         button: (CGRect, CGFloat, CGColor?) -> Void,
                                          text: (String, CGFloat, CGFloat, CGFloat, CGColor?, NSFont.Weight, Bool, CGFloat) -> Void,
                                          image: (CGImage, CGRect) -> Void,
                                          symbol: (String, CGPoint, CGFloat, CGColor) -> Void,
@@ -322,6 +428,7 @@ final class PanelRenderer {
         let h = helpers
         func round(_ rect: CGRect, _ radius: CGFloat, _ fill: CGColor) { h.round(rect, radius, fill) }
         func card(_ rect: CGRect, _ radius: CGFloat = 24, _ tint: CGColor? = nil) { h.card(rect, radius, tint) }
+        func button(_ rect: CGRect, _ radius: CGFloat = 26, _ tint: CGColor? = nil) { h.button(rect, radius, tint) }
         func text(_ value: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ tint: CGColor? = nil,
                   _ weight: NSFont.Weight = .regular, _ mono: Bool = false, _ maxWidth: CGFloat = 1000) {
             h.text(value, x, y, size, tint, weight, mono, maxWidth)
@@ -416,22 +523,23 @@ final class PanelRenderer {
         bar(data.gpu ?? 0, CGRect(x: 767, y: 212, width: 148, height: 5), p.cyan)
 
         // Bottom rail
-        card(CGRect(x: 22, y: 250, width: 430, height: 90), 28)
-        card(CGRect(x: 468, y: 250, width: 248, height: 90), 28)
-        card(PanelLayout.lock, 26)
-        card(PanelLayout.power, 26, p.orange)
+        button(CGRect(x: 22, y: 250, width: 430, height: 90), 28)
+        button(CGRect(x: 468, y: 250, width: 248, height: 90), 28)
+        button(PanelLayout.lock, 26)
+        button(PanelLayout.power, 26, p.orange)
         if let pressedRect = self.pressedRect { pressed(pressedRect, p.accent) }
         if self.lockProgress > 0 {
             var progress = PanelLayout.lock; progress.size.width *= CGFloat(min(1, self.lockProgress))
             c.saveGState(); c.addPath(CGPath(roundedRect: PanelLayout.lock, cornerWidth: 26, cornerHeight: 26, transform: nil)); c.clip()
-            round(progress, 0, p.accent.copy(alpha: 0.24)!); c.restoreGState()
+            round(progress, 0, p.accent.copy(alpha: 0.14)!); c.restoreGState()
         }
 
         symbol(self.system.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                CGPoint(x: 65, y: 284), 26, self.system.muted ? p.accent : p.ink)
         text(self.system.muted ? "已静音" : "静音", 49, 316, 11, p.secondary)
         round(CGRect(x: 116, y: 260, width: 68, height: 68), 22,
-              self.darkMode ? NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.07).cgColor : NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.55).cgColor)
+              p.theme.isHandDrawn ? NSColor(srgbRed: 1, green: 1, blue: 1, alpha: self.darkMode ? 0.02 : 0.09).cgColor :
+                (self.darkMode ? NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.035).cgColor : NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.30).cgColor))
         symbol("minus", CGPoint(x: 150, y: 294), 26, p.ink)
         bar(self.system.muted ? 0 : (self.system.volume ?? 0), PanelLayout.slider, p.accent)
         if let volume = self.system.volume {
@@ -441,10 +549,11 @@ final class PanelRenderer {
         }
         text(self.system.volume.map { String(format: "音量 %.0f%%", $0 * 100) } ?? "音量 —", 244, 315, 11, p.secondary, .medium, true)
         round(CGRect(x: 372, y: 260, width: 68, height: 68), 22,
-              self.darkMode ? NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.07).cgColor : NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.55).cgColor)
+              p.theme.isHandDrawn ? NSColor(srgbRed: 1, green: 1, blue: 1, alpha: self.darkMode ? 0.02 : 0.09).cgColor :
+                (self.darkMode ? NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.035).cgColor : NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.30).cgColor))
         symbol("plus", CGPoint(x: 406, y: 294), 26, p.ink)
         symbol("backward.end.fill", CGPoint(x: 507, y: 294), 25, p.ink)
-        round(CGRect(x: 560, y: 260, width: 68, height: 68), 24, p.accent.copy(alpha: self.darkMode ? 0.28 : 0.16)!)
+        round(CGRect(x: 560, y: 260, width: 68, height: 68), 24, p.accent.copy(alpha: p.theme.isHandDrawn ? (self.darkMode ? 0.07 : 0.14) : (self.darkMode ? 0.14 : 0.08))!)
         symbol(self.system.playing ? "pause.fill" : "play.fill", CGPoint(x: 594, y: 294), 30, p.accent)
         symbol("forward.end.fill", CGPoint(x: 677, y: 294), 25, p.ink)
         symbol("lock.fill", CGPoint(x: 783, y: 280), 25, self.system.canLock ? p.ink : p.secondary)
@@ -457,6 +566,7 @@ final class PanelRenderer {
 
     private typealias PageHelpers = (round: (CGRect, CGFloat, CGColor) -> Void,
                                     card: (CGRect, CGFloat, CGColor?) -> Void,
+                                    button: (CGRect, CGFloat, CGColor?) -> Void,
                                     text: (String, CGFloat, CGFloat, CGFloat, CGColor?, NSFont.Weight, Bool, CGFloat) -> Void,
                                     symbol: (String, CGPoint, CGFloat, CGColor) -> Void,
                                     capsule: (String, CGPoint, CGFloat, CGColor) -> Void,
@@ -468,13 +578,14 @@ final class PanelRenderer {
         let h = helpers
         func round(_ rect: CGRect, _ radius: CGFloat, _ fill: CGColor) { h.round(rect, radius, fill) }
         func card(_ rect: CGRect, _ radius: CGFloat = 24, _ tint: CGColor? = nil) { h.card(rect, radius, tint) }
+        func button(_ rect: CGRect, _ radius: CGFloat = 26, _ tint: CGColor? = nil) { h.button(rect, radius, tint) }
         func text(_ value: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ tint: CGColor? = nil,
                   _ weight: NSFont.Weight = .regular, _ mono: Bool = false, _ maxWidth: CGFloat = 1000) {
             h.text(value, x, y, size, tint, weight, mono, maxWidth)
         }
         func symbol(_ name: String, _ center: CGPoint, _ size: CGFloat, _ tint: CGColor) { h.symbol(name, center, size, tint) }
         func pressed(_ rect: CGRect, _ tint: CGColor) { h.pressed(rect, tint) }
-        card(PanelLayout.back, 18, p.accent)
+        button(PanelLayout.back, 18, p.accent)
         symbol("chevron.left", CGPoint(x: 42, y: 30), 14, p.accent)
         text("返回", 54, 21, 12, p.ink, .medium)
         text(title, 144, 18, 22, p.ink, .bold)
@@ -488,6 +599,7 @@ final class PanelRenderer {
         let h = helpers
         func round(_ rect: CGRect, _ radius: CGFloat, _ fill: CGColor) { h.round(rect, radius, fill) }
         func card(_ rect: CGRect, _ radius: CGFloat = 24, _ tint: CGColor? = nil) { h.card(rect, radius, tint) }
+        func button(_ rect: CGRect, _ radius: CGFloat = 26, _ tint: CGColor? = nil) { h.button(rect, radius, tint) }
         func text(_ value: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ tint: CGColor? = nil,
                   _ weight: NSFont.Weight = .regular, _ mono: Bool = false, _ maxWidth: CGFloat = 1000) {
             h.text(value, x, y, size, tint, weight, mono, maxWidth)
@@ -559,6 +671,7 @@ final class PanelRenderer {
         let h = helpers
         func round(_ rect: CGRect, _ radius: CGFloat, _ fill: CGColor) { h.round(rect, radius, fill) }
         func card(_ rect: CGRect, _ radius: CGFloat = 24, _ tint: CGColor? = nil) { h.card(rect, radius, tint) }
+        func button(_ rect: CGRect, _ radius: CGFloat = 26, _ tint: CGColor? = nil) { h.button(rect, radius, tint) }
         func text(_ value: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ tint: CGColor? = nil,
                   _ weight: NSFont.Weight = .regular, _ mono: Bool = false, _ maxWidth: CGFloat = 1000) {
             h.text(value, x, y, size, tint, weight, mono, maxWidth)
@@ -574,7 +687,7 @@ final class PanelRenderer {
             (PanelLayout.cancel, "xmark", "取消", "CANCEL", p.purple),
         ]
         for (rect, icon, title, subtitle, tint) in buttons {
-            card(rect, 26, tint)
+            button(rect, 26, tint)
             capsule(icon, CGPoint(x: rect.midX, y: rect.minY + 48), 24, tint)
             text(title, rect.midX - 30, rect.minY + 86, 21, p.ink, .semibold)
             text(subtitle, rect.midX - 40, rect.minY + 114, 10, p.secondary, .medium)
@@ -582,7 +695,7 @@ final class PanelRenderer {
                 let progress = min(1, max(0, self.holdProgress))
                 c.saveGState(); c.addPath(CGPath(roundedRect: rect, cornerWidth: 26, cornerHeight: 26, transform: nil)); c.clip()
                 var fill = rect; fill.size.width *= CGFloat(progress)
-                round(fill, 0, tint.copy(alpha: 0.22)!); c.restoreGState()
+                round(fill, 0, tint.copy(alpha: 0.13)!); c.restoreGState()
                 text(String(format: "%.0f%%", progress * 100), rect.midX - 16, rect.maxY - 26, 11, tint, .medium, true)
             }
         }

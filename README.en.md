@@ -49,16 +49,21 @@ The Windows build has been tested on Ryzen 7 9700X + RTX 5070 / MCVKC03 hardware
 
 ![Windows dark appearance, synthetic demo data](windows/assets/demo-win11-dark.png)
 
-## Themes (since 1.3.3)
+## Themes (since 1.3.3; animated theme since 1.3.4)
 
-Two built-in themes, both following the system light/dark appearance. The choice is saved locally and survives restarts; switching is desktop-only so accidental panel taps cannot change it.
+Three built-in themes, all following the system light/dark appearance. The choice is saved locally and survives restarts; switching is desktop-only so accidental panel taps cannot change it.
 
 | Theme | Style | Dark | Light |
 |---|---|---|---|
 | **Tech Blue** `tech` (default) | Original deep-blue glass cards, blue highlights and live load sparklines | ![Tech Blue dark](screenshots/theme-tech-dark.png) | ![Tech Blue light](screenshots/theme-tech-light.png) |
 | **Hand-drawn Starry Sky** `sketch` | Van Gogh-inspired starry sky backdrop (separate dark/light 960×360 plates), paper tags, hand-drawn double outlines, handwritten font and golden star accents | ![Sketch dark](screenshots/theme-sketch-dark.png) | ![Sketch light](screenshots/theme-sketch-light.png) |
+| **Nebula Motion** `nebula` | ROG animated theme 1: 109-frame starry light-flow GIF under the hand-drawn UI; 5 fps | ![Nebula dark](screenshots/theme-nebula-handdrawn-dark.gif) | ![Nebula light](screenshots/theme-nebula-handdrawn-light.png) |
+| **ROG Crimson** `rog` | ROG animated theme 2: 90-frame metallic ROG logo / crimson flame GIF under the same hand-drawn UI; 5 fps | ![ROG Crimson dark](screenshots/theme-rog-night.gif) | ![ROG Crimson light](screenshots/theme-rog-day.gif) |
+| **ROG Pulse** `pulse` | ROG animated theme 3: 43-frame red glowing circuit-pulse GIF under the same hand-drawn UI; 5 fps | ![ROG Pulse dark](screenshots/theme-pulse-night.gif) | ![ROG Pulse light](screenshots/theme-pulse-day.gif) |
+| **ROG Silver** `silver` | ROG animated theme 4: 102-frame silver metallic ROG logo / violet AURA lighting GIF under the same hand-drawn UI; 5 fps | ![ROG Silver dark](screenshots/theme-silver-night.gif) | ![ROG Silver light](screenshots/theme-silver-day.gif) |
+| **ROG Eye** `eye` | ROG animated theme 5: 72-frame / 6 s seamless loop with subtle ROG logo breathing and starlight streaming out of its brightest highlights, under the same hand-drawn UI; 5 fps | ![ROG Eye dark](screenshots/theme-eye-night.gif) | ![ROG Eye light](screenshots/theme-eye-day.gif) |
 
-Switch via the menu-bar display icon → "副屏主题" ("Panel Theme"), or the theme picker at the top of the settings window. See [docs/THEMES.md](docs/THEMES.md). All four previews use synthetic data only.
+Switch via the menu-bar display icon → "副屏主题" ("Panel Theme") / "副屏外观" ("Panel Appearance"), or the pickers at the top of the settings window. Since 1.3.4, appearance can be set independently of macOS to Follow System / daylight / starry night modes and is saved locally. See [docs/THEMES.md](docs/THEMES.md). All previews use synthetic data only.
 
 ## macOS version
 
